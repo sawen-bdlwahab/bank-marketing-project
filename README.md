@@ -22,13 +22,10 @@ inferential statistics, data visualisation and an interactive GUI.
 | Dataset | `data/bank-full.csv` (and `data/bank-names.txt`, a description of every column) |
 | Analysis notebook | `Bank_Marketing_Analysis.ipynb` |
 | GUI | `app.py` (with `run_app.bat` and `.streamlit/config.toml`) |
-| Report PDF | `Bank_Marketing_Report.pdf` (and the Word version `Bank_Marketing_Report.docx`) |
 
 Also included:
 
-- `Bank_Marketing_Seminar.pptx`: seminar slides with speaker notes
 - `Hawkar_Sawen_Mohammed.py`: script version of the main analysis
-- `SETUP_GUIDE.md`: step-by-step setup and run guide, with fixes for common errors
 
 Running the notebook creates two folders: `figures/` (the charts as PNG files) and `results/` (the key numbers).
 
