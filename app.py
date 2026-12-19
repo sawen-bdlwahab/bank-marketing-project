@@ -5,6 +5,7 @@
 
 import os
 
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -42,6 +43,13 @@ def remove_outliers(data, col):
     return data[(data[col] >= q1 - 1.5 * iqr) & (data[col] <= q3 + 1.5 * iqr)]
 
 
+def make_bin_edges(values, bins):
+    # all the numeric columns hold whole numbers (ages, days, calls...), so the bin width is a whole number too.
+    # Otherwise some bins hold 2 different values and others 3, and the bars jump up and down.
+    width = int(np.ceil((values.max() - values.min() + 1) / bins))
+    return np.arange(values.min(), values.max() + width + 1, width)
+
+
 def show_result(p_value, alpha):
     if p_value < 0.0001:
         st.write("p-value < 0.0001 (very small)")
@@ -74,8 +82,8 @@ st.sidebar.write("Rows used:", len(df))
 st.title("Bank Marketing Analysis")
 st.write("Did the client subscribe to a term deposit? (UCI Bank Marketing dataset)")
 
-tab1, tab2, tab3, tab4 = st.tabs(["Data Explorer", "Descriptive & Visuals",
-                                  "Probability Calculator", "Hypothesis Testing Lab"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["Data Explorer", "Descriptive & Visuals", "Histograms",
+                                        "Probability Calculator", "Hypothesis Testing Lab"])
 
 
 # ================= TAB 1: Data Explorer =================
@@ -161,8 +169,122 @@ with tab2:
     st.pyplot(fig)
 
 
-# ================= TAB 3: Probability Calculator =================
+# ================= TAB 3: Histograms =================
 with tab3:
+    st.header("Histograms")
+    st.write("A histogram splits the values into bins (intervals) and shows how many clients fall in each bin.")
+
+    hist_col = st.selectbox("Variable", numeric_cols, key="hist_col")
+    bins = st.slider("Number of bins", 5, 100, 30, key="hist_bins")
+    split = st.checkbox("Compare subscribed (yes) and not subscribed (no)", key="hist_split")
+    show_lines = st.checkbox("Show mean and median lines", value=True, key="hist_lines")
+    show_normal = st.checkbox("Show normal curve (same mean and std dev)", key="hist_normal", disabled=split)
+    st.caption("Tip: balance, duration, campaign, pdays and previous have big outliers. "
+               "Use 'Remove outliers from' in the sidebar to see their shape better.")
+
+    values = df[hist_col]
+    yes_values = df[df["y"] == "yes"][hist_col]
+    no_values = df[df["y"] == "no"][hist_col]
+
+    # the chart and the frequency table use the same bin edges
+    edges = make_bin_edges(values, bins)
+    st.write("Bin width =", edges[1] - edges[0], " Number of bins =", len(edges) - 1)
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    if split:
+        # density=True gives both groups an area of 1, so they can be compared
+        # (there are about 7 times more "no" clients than "yes" clients)
+        ax.hist(no_values, bins=edges, density=True, alpha=0.5, color="tab:blue", label="no")
+        ax.hist(yes_values, bins=edges, density=True, alpha=0.5, color="tab:orange", label="yes")
+        if show_lines:
+            ax.axvline(no_values.mean(), color="tab:blue", linestyle="--",
+                       label="Mean (no) = " + str(round(no_values.mean(), 2)))
+            ax.axvline(yes_values.mean(), color="tab:orange", linestyle="--",
+                       label="Mean (yes) = " + str(round(yes_values.mean(), 2)))
+            ax.axvline(no_values.median(), color="tab:blue", linestyle=":",
+                       label="Median (no) = " + str(round(no_values.median(), 2)))
+            ax.axvline(yes_values.median(), color="tab:orange", linestyle=":",
+                       label="Median (yes) = " + str(round(yes_values.median(), 2)))
+        ax.set_ylabel("Density")
+        ax.set_title("Histogram of " + hist_col + ": yes vs no")
+    else:
+        # the normal curve is a density, so the bars must be a density too
+        ax.hist(values, bins=edges, density=show_normal, color="tab:blue", edgecolor="white", label=hist_col)
+        if show_lines:
+            ax.axvline(values.mean(), color="red", linestyle="--",
+                       label="Mean = " + str(round(values.mean(), 2)))
+            ax.axvline(values.median(), color="green", linestyle="-",
+                       label="Median = " + str(round(values.median(), 2)))
+        if show_normal and values.std() > 0:
+            x_values = np.linspace(values.min(), values.max(), 300)
+            ax.plot(x_values, stats.norm.pdf(x_values, values.mean(), values.std()),
+                    color="black", label="Normal curve")
+        if show_normal:
+            ax.set_ylabel("Density")
+        else:
+            ax.set_ylabel("Number of clients")
+        ax.set_title("Histogram of " + hist_col)
+
+    ax.set_xlabel(hist_col)
+    ax.legend()
+    st.pyplot(fig)
+
+    # --- what the shape tells us ---
+    st.write("Mean =", round(values.mean(), 2), " Median =", round(values.median(), 2),
+             " Std Dev =", round(values.std(), 2))
+    if values.nunique() > 1:
+        skew = values.skew()
+        if abs(skew) < 0.5:
+            shape = "roughly symmetric"
+        else:
+            if abs(skew) < 1:
+                strength = "moderately"
+            else:
+                strength = "highly"
+            if skew > 0:
+                side = "right"
+            else:
+                side = "left"
+            shape = strength + " " + side + "-skewed (long tail to the " + side + ")"
+        st.write("Skewness =", round(skew, 2), "→ the distribution is", shape)
+    if split:
+        st.write("Subscribed (yes): mean =", round(yes_values.mean(), 2), " median =", round(yes_values.median(), 2))
+        st.write("Not subscribed (no): mean =", round(no_values.mean(), 2), " median =", round(no_values.median(), 2))
+
+    # --- frequency table ---
+    st.subheader("Frequency table")
+    counts, _ = np.histogram(values, bins=edges)
+    yes_counts, _ = np.histogram(yes_values, bins=edges)
+    freq = pd.DataFrame({
+        "From": edges[:-1],
+        "To": edges[1:],
+        "Frequency": counts,
+        "Relative frequency (%)": counts / counts.sum() * 100,
+        "Cumulative (%)": counts.cumsum() / counts.sum() * 100,
+        "Subscription rate (%)": pd.Series(yes_counts) / pd.Series(counts) * 100,
+    })
+    st.dataframe(freq.round(2))
+    st.caption("Each bin includes its 'From' value and not its 'To' value. "
+               "Subscription rate = % of the clients in that bin who said yes. Empty bins show None.")
+
+    # --- all numeric variables at once ---
+    st.subheader("All numeric variables")
+    if st.checkbox("Show a histogram for every numeric variable", key="hist_all"):
+        fig_all, axes = plt.subplots(3, 3, figsize=(12, 9))
+        axes = axes.flatten()
+        for i, c in enumerate(numeric_cols):
+            axes[i].hist(df[c], bins=make_bin_edges(df[c], 30), color="tab:blue", edgecolor="white")
+            axes[i].set_title(c)
+        # 7 variables in a 3x3 grid, so hide the 2 empty boxes
+        for j in range(len(numeric_cols), len(axes)):
+            axes[j].axis("off")
+        plt.tight_layout()
+        st.pyplot(fig_all)
+
+
+# ================= TAB 4: Probability Calculator =================
+with tab4:
     st.header("Probability Calculator")
 
     p_yes = df["subscribed"].mean()
@@ -212,8 +334,8 @@ with tab3:
     st.write("Real data proportion =", round(real_prob, 4))
 
 
-# ================= TAB 4: Hypothesis Testing Lab =================
-with tab4:
+# ================= TAB 5: Hypothesis Testing Lab =================
+with tab5:
     st.header("Hypothesis Testing Lab")
 
     alpha = st.selectbox("Significance level (alpha)", [0.01, 0.05, 0.10], index=1)
