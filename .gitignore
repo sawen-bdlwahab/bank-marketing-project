@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Outputs created when the notebook or the script runs
+figures/
+results/
+
+# Editors and tools
+.idea/
+.vscode/
+.claude/
+
+# Operating system and Office temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
